@@ -53,6 +53,7 @@
   midiTopSelected: document.getElementById("midi-top-selected"),
   midiTopAutoExclude: document.getElementById("midi-top-auto-exclude"),
   midiTopUseScore: document.getElementById("midi-top-use-score"),
+  practicePartVolume: document.getElementById("practice-part-volume"),
   midiPlay: document.getElementById("midi-play"),
   midiStop: document.getElementById("midi-stop"),
   midiSeek: document.getElementById("midi-seek"),
@@ -66,7 +67,7 @@
   loadDemo: document.getElementById("load-demo"),
 };
 
-const APP_VERSION = "2026.08.09.3";
+const APP_VERSION = "2026.08.10.1";
 const APP_JS_LOADED_AT = new Date();
 const MIC_ANALYSIS_FFT_SIZE = 4096;
 let pitchViewOffsetSemitones = 0;
@@ -368,6 +369,13 @@ function getReviewMidiMode() {
 function getReviewManualAudioOffsetSeconds() {
   const value = Number(els.reviewAudioOffset?.value || 0);
   return Number.isFinite(value) ? value / 1000 : 0;
+}
+
+function getPracticePartVolumeMultiplier() {
+  const mode = els.practicePartVolume?.value || "mute";
+  if (mode === "normal") return 1;
+  if (mode === "soft") return 0.25;
+  return 0;
 }
 
 function getCountInMode() {
@@ -1093,28 +1101,19 @@ function scoreMidiTrack(track) {
 
 function getSelectedMidiTrack() {
   if (!midiState.tracks?.length) return null;
-  const selectedIds = midiState.selectedTrackIds?.length ? midiState.selectedTrackIds : [midiState.selectedTrackId];
-  return midiState.tracks.find((track) => track.id === selectedIds[0]) || midiState.tracks[0] || null;
+  return midiState.tracks.find((track) => track.id === midiState.selectedTrackId) || midiState.tracks[0] || null;
 }
 
 function getGuideDisplayTracks() {
   if (!midiState.tracks?.length) return [];
-  if (midiState.guideDisplayMode === "all") return midiState.tracks;
-  const selectedIds = new Set(midiState.selectedTrackIds?.length ? midiState.selectedTrackIds : [midiState.selectedTrackId]);
-  const selectedTracks = midiState.tracks.filter((track) => selectedIds.has(track.id));
-  return selectedTracks.length ? selectedTracks : [getSelectedMidiTrack()].filter(Boolean);
+  return [getSelectedMidiTrack()].filter(Boolean);
 }
 
 function selectMidiTracks(trackIds) {
   const ids = Array.isArray(trackIds) ? trackIds.filter(Boolean) : [trackIds].filter(Boolean);
-  if (ids.includes("__all__")) {
-    midiState.guideDisplayMode = "all";
-    midiState.selectedTrackIds = midiState.tracks.map((track) => track.id);
-  } else {
-    midiState.guideDisplayMode = "selected";
-    midiState.selectedTrackIds = ids.length ? ids : [midiState.tracks[0]?.id].filter(Boolean);
-    midiState.selectedTrackId = midiState.selectedTrackIds[0] || null;
-  }
+  midiState.guideDisplayMode = "selected";
+  midiState.selectedTrackId = ids[0] || midiState.tracks[0]?.id || null;
+  midiState.selectedTrackIds = [midiState.selectedTrackId].filter(Boolean);
   micState.lastDisplayedMidi = null;
   renderMidiTrackList();
   refreshMidiCharts();
@@ -1148,29 +1147,20 @@ function renderMidiTrackList() {
     return;
   }
   els.midiPartList.disabled = false;
-  const allOption = document.createElement("option");
-  allOption.value = "__all__";
-  allOption.textContent = `全パート表示 · ${tracks.length}トラック`;
-  els.midiPartList.appendChild(allOption);
-  const selectedIds = new Set(midiState.selectedTrackIds?.length ? midiState.selectedTrackIds : [midiState.selectedTrackId].filter(Boolean));
+  const selectedTrackId = midiState.selectedTrackId || tracks[0]?.id || null;
   tracks.forEach((track) => {
     const avgPitchText = track.averagePitch != null ? noteNameFromMidi(track.averagePitch) : "--";
     const option = document.createElement("option");
     option.value = track.id;
     option.textContent = `${track.name} · ${track.instrumentSummary || "不明"} · ${track.notes.length}音 · ${track.duration.toFixed(1)}秒 · ${avgPitchText} · ${scoreMidiTrack(track).toFixed(1)}`;
-    option.selected = midiState.guideDisplayMode !== "all" && selectedIds.has(track.id);
+    option.selected = track.id === selectedTrackId;
     els.midiPartList.appendChild(option);
   });
-  allOption.selected = midiState.guideDisplayMode === "all";
   const selectedTrack = getSelectedMidiTrack();
-  const allMode = midiState.guideDisplayMode === "all";
-  const displayTracks = getGuideDisplayTracks();
-  const displayCount = allMode ? tracks.length : displayTracks.length;
-  const displayNames = allMode ? "全パート" : displayTracks.map((track) => track.name).join(" + ");
   const scoringShift = selectedTrack ? getScoringPitchShiftSemitones(selectedTrack) : 0;
   const shiftText = scoringShift ? ` / 補正 ${scoringShift > 0 ? "+" : ""}${scoringShift}半音` : "";
-  setText(els.midiExcludeStatus, allMode ? `全パート表示中 / 採点基準: ${selectedTrack?.name || "--"}` : (selectedTrack ? `選択中: ${displayNames}` : `MIDI 読込済み (${tracks.length}トラック)`));
-  setText(els.midiTopStatus, allMode ? `全パート (${tracks.length})` : (selectedTrack ? `${displayCount}パート` : `読込済み (${tracks.length})`));
+  setText(els.midiExcludeStatus, selectedTrack ? `練習パート: ${selectedTrack.name}` : `MIDI 読込済み (${tracks.length}トラック)`);
+  setText(els.midiTopStatus, selectedTrack ? `練習パート選択中` : `読込済み (${tracks.length})`);
   setText(els.midiTopSelected, selectedTrack ? `採点: ${selectedTrack.name}${shiftText}` : "トラック未選択");
 }
 
@@ -1863,6 +1853,94 @@ function playMidiVoice(audioContext, destination, note, startTime, endTime, trac
   });
 }
 
+function readVariableLengthAt(bytes, offset) {
+  let value = 0;
+  let cursor = offset;
+  while (cursor < bytes.length) {
+    const byte = bytes[cursor++];
+    value = (value << 7) | (byte & 0x7f);
+    if ((byte & 0x80) === 0) break;
+  }
+  return { value, offset: cursor };
+}
+
+function scaledMidiVelocity(velocity, multiplier) {
+  if (velocity <= 0) return 0;
+  if (multiplier <= 0) return 0;
+  return clamp(Math.round(velocity * multiplier), 1, 127);
+}
+
+function createPlaybackMidiBufferWithPracticePartVolume(arrayBuffer) {
+  const selectedTrack = getSelectedMidiTrack();
+  const multiplier = getPracticePartVolumeMultiplier();
+  if (!arrayBuffer || !selectedTrack || multiplier >= 0.999) return arrayBuffer;
+
+  const bytes = new Uint8Array(arrayBuffer.slice(0));
+  let offset = 0;
+  const targetTrackIndex = Number(selectedTrack.index);
+  if (bytesToAscii(bytes, 0, 4) !== "MThd") return bytes.buffer;
+  offset = 4;
+  const view = new DataView(bytes.buffer);
+  const headerLength = readUint32(view, offset);
+  offset += 4 + Math.max(0, headerLength);
+
+  let trackIndex = 0;
+  while (offset < bytes.length) {
+    const trackStart = bytesToAscii(bytes, offset, offset + 4) === "MTrk" ? offset : findAsciiTag(bytes, offset, "MTrk");
+    if (trackStart < 0 || trackStart + 8 > bytes.length) break;
+    offset = trackStart + 4;
+    const trackLength = readUint32(view, offset);
+    offset += 4;
+    const trackEnd = Math.min(bytes.length, offset + trackLength);
+    let runningStatus = 0;
+
+    while (offset < trackEnd) {
+      const delta = readVariableLengthAt(bytes, offset);
+      offset = delta.offset;
+      if (offset >= trackEnd) break;
+      let status = bytes[offset++];
+      if (status < 0x80) {
+        offset -= 1;
+        status = runningStatus;
+      } else {
+        runningStatus = status;
+      }
+
+      if (status === 0xff) {
+        offset += 1;
+        const len = readVariableLengthAt(bytes, offset);
+        offset = len.offset + len.value;
+        continue;
+      }
+      if (status === 0xf0 || status === 0xf7) {
+        const len = readVariableLengthAt(bytes, offset);
+        offset = len.offset + len.value;
+        continue;
+      }
+      if (status >= 0xf0) {
+        if (status === 0xf1 || status === 0xf3) offset += 1;
+        else if (status === 0xf2) offset += 2;
+        continue;
+      }
+
+      const messageType = status & 0xf0;
+      offset += 1;
+      if (messageType === 0xc0 || messageType === 0xd0) continue;
+      const data2Offset = offset;
+      offset += 1;
+      if (trackIndex === targetTrackIndex && messageType === 0x90 && bytes[data2Offset] > 0) {
+        bytes[data2Offset] = scaledMidiVelocity(bytes[data2Offset], multiplier);
+      }
+    }
+
+    offset = trackEnd;
+    trackIndex += 1;
+  }
+
+  logMidi(`練習パート音量: ${selectedTrack.name} を ${Math.round(multiplier * 100)}% で再生`);
+  return bytes.buffer;
+}
+
 async function playMidiTrack(startSeconds = 0, options = {}) {
   const { skipCountIn = false, deferStart = false } = options;
   const tracks = (midiState.tracks || []).filter((track) => track.notes?.length);
@@ -1875,7 +1953,7 @@ async function playMidiTrack(startSeconds = 0, options = {}) {
   const sessionId = playback.sessionId + 1;
   playback.sessionId = sessionId;
   const { BasicMIDI } = playback.runtime;
-  const midiSequence = BasicMIDI.fromArrayBuffer(midiState.midiBuffer);
+  const midiSequence = BasicMIDI.fromArrayBuffer(createPlaybackMidiBufferWithPracticePartVolume(midiState.midiBuffer));
   await Promise.resolve(playback.sequencer.loadNewSongList([midiSequence]));
   playback.duration = Math.max(0.1, ...(tracks || []).map((track) => track.duration || 0));
   playback.positionSeconds = clamp(startSeconds, 0, playback.duration);
@@ -3291,28 +3369,7 @@ function init() {
 
 function getSelectedMidiPartValues() {
   if (!els.midiPartList) return [];
-  return Array.from(els.midiPartList.selectedOptions || []).map((option) => option.value).filter(Boolean);
-}
-
-function setupMidiPartMultiSelect() {
-  if (!els.midiPartList) return;
-  els.midiPartList.addEventListener("mousedown", (event) => {
-    if (event.target?.tagName !== "OPTION") return;
-    event.preventDefault();
-    const option = event.target;
-    if (option.value === "__all__") {
-      Array.from(els.midiPartList.options).forEach((item) => {
-        item.selected = item.value === "__all__";
-      });
-    } else {
-      const allOption = Array.from(els.midiPartList.options).find((item) => item.value === "__all__");
-      if (allOption) allOption.selected = false;
-      option.selected = !option.selected;
-      const anyTrackSelected = Array.from(els.midiPartList.options).some((item) => item.value !== "__all__" && item.selected);
-      if (!anyTrackSelected) option.selected = true;
-    }
-    els.midiPartList.dispatchEvent(new Event("change", { bubbles: true }));
-  });
+  return [els.midiPartList.value].filter(Boolean);
 }
 
 function setupGuidePitchSwipe() {
@@ -3414,10 +3471,15 @@ els.guideOctave?.addEventListener("change", () => {
   refreshMidiCharts();
 });
 els.pitchModel?.addEventListener("change", refreshMidiCharts);
-setupMidiPartMultiSelect();
 setupGuidePitchSwipe();
 els.midiPartList?.addEventListener("change", () => {
   selectMidiTracks(getSelectedMidiPartValues());
+});
+els.practicePartVolume?.addEventListener("change", () => {
+  const selectedTrack = getSelectedMidiTrack();
+  if (!selectedTrack) return;
+  const percent = Math.round(getPracticePartVolumeMultiplier() * 100);
+  logMidi(`練習パート音量: ${selectedTrack.name} ${percent}%${midiState.playback.playing ? " (次回再生から反映)" : ""}`);
 });
 els.midiAutoExclude?.addEventListener("click", chooseBestMidiTrack);
 els.midiUseScore?.addEventListener("click", refreshMidiCharts);

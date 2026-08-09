@@ -1002,6 +1002,20 @@ body {
   width: 100%;
 }
 
+.practice-part-volume {
+  display: grid;
+  grid-template-columns: auto minmax(96px, 150px);
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.practice-part-volume select {
+  width: 100%;
+}
+
 .pitch-panel {
   display: grid;
   grid-template-rows: minmax(320px, 1fr) auto auto;
