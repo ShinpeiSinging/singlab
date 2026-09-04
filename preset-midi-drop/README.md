@@ -4,12 +4,7 @@ Put MIDI files here when you want to update bundled preset songs.
 
 Use these names:
 
-- `M2自由になりたい-別紙コーラス.mid`
-- `M5自由はいかが.mid`
-- `M8やめられない.mid`
-- `M9魔法のりんご.mid`
-- `M14帰りたい.mid`
-- `ガラスの靴.mid`
+- `救世主がやってきた.mid`
 
 Then run:
 

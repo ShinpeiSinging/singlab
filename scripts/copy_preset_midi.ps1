@@ -8,28 +8,8 @@ New-Item -ItemType Directory -Force -Path $dropDir | Out-Null
 
 $presets = @(
   @{
-    DropFile = "M2自由になりたい-別紙コーラス.mid"
-    Target = "jiyu-ni-naritai-chorus.mid"
-  },
-  @{
-    DropFile = "M5自由はいかが.mid"
-    Target = "jiyu-wa-ikaga.mid"
-  },
-  @{
-    DropFile = "M8やめられない.mid"
-    Target = "yamerarenai.mid"
-  },
-  @{
-    DropFile = "M9魔法のりんご.mid"
-    Target = "maho-no-ringo.mid"
-  },
-  @{
-    DropFile = "M14帰りたい.mid"
-    Target = "kaeritai.mid"
-  },
-  @{
-    DropFile = "ガラスの靴.mid"
-    Target = "glass-no-kutsu.mid"
+    DropFile = "救世主がやってきた.mid"
+    Target = "kyuseishu-ga-yattekita.mid"
   }
 )
 

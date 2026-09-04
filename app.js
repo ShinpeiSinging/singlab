@@ -67,71 +67,16 @@
   loadDemo: document.getElementById("load-demo"),
 };
 
-const APP_VERSION = "2026.08.10.1";
+const APP_VERSION = "2026.09.04.1";
 const APP_JS_LOADED_AT = new Date();
 const MIC_ANALYSIS_FFT_SIZE = 4096;
 let pitchViewOffsetSemitones = 0;
 
 const defaultMidiSongs = {
-  jiyu_ni_naritai_chorus: {
-    title: "M2 自由になりたい（別紙コーラス）",
-    fileName: "M2自由になりたい-別紙コーラス.mid",
-    url: "./assets/midi/jiyu-ni-naritai-chorus.mid",
-  },
-  jiyu_ni_naritai: {
-    title: "M2 自由になりたい",
-    fileName: "M2自由になりたい.mid",
-    url: "./assets/midi/jiyu-ni-naritai.mid",
-  },
-  yarukoto_takusan: {
-    title: "M3 やることたくさん",
-    fileName: "M3やることたくさん.mid",
-    url: "./assets/midi/yarukoto-takusan.mid",
-  },
-  shiawase_wo_tsukamu_tame: {
-    title: "M4 幸せをつかむため",
-    fileName: "M4幸せをつかむため.mid",
-    url: "./assets/midi/shiawase-wo-tsukamu-tame.mid",
-  },
-  jiyu_wa_ikaga: {
-    title: "M5 自由はいかが",
-    fileName: "M5自由はいかが.mid",
-    url: "./assets/midi/jiyu-wa-ikaga.mid",
-  },
-  yamerarenai: {
-    title: "M8 やめられない",
-    fileName: "M8やめられない.mid",
-    url: "./assets/midi/yamerarenai.mid",
-  },
-  maho_no_ringo: {
-    title: "M9 魔法のりんご",
-    fileName: "M9魔法のりんご.mid",
-    url: "./assets/midi/maho-no-ringo.mid",
-  },
-  taisetsu_na_koto: {
-    title: "M11 大切なこと",
-    fileName: "M11大切なこと.mid",
-    url: "./assets/midi/taisetsu-na-koto.mid",
-  },
-  nani_ga_dekiru: {
-    title: "M12 何ができる",
-    fileName: "M12何ができる.mid",
-    url: "./assets/midi/nani-ga-dekiru.mid",
-  },
-  kaeritai: {
-    title: "M14 帰りたい",
-    fileName: "M14帰りたい.mid",
-    url: "./assets/midi/kaeritai.mid",
-  },
-  taisetsu_na_tomodachi_e: {
-    title: "M14 大切な友だちへ",
-    fileName: "M14大切な友だちへ.mid",
-    url: "./assets/midi/taisetsu-na-tomodachi-e.mid",
-  },
-  glass_no_kutsu: {
-    title: "ガラスの靴",
-    fileName: "ガラスの靴.mid",
-    url: "./assets/midi/glass-no-kutsu.mid",
+  kyuseishu_ga_yattekita: {
+    title: "救世主がやってきた",
+    fileName: "救世主がやってきた.mid",
+    url: "./assets/midi/kyuseishu-ga-yattekita.mid",
   },
 };
 

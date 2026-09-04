@@ -1,19 +1,8 @@
 # Preset MIDI files
 
-Put the bundled preset songs here before publishing:
+Current bundled preset songs:
 
-- `jiyu-ni-naritai-chorus.mid`
-- `jiyu-ni-naritai.mid`
-- `yarukoto-takusan.mid`
-- `shiawase-wo-tsukamu-tame.mid`
-- `jiyu-wa-ikaga.mid`
-- `yamerarenai.mid`
-- `maho-no-ringo.mid`
-- `taisetsu-na-koto.mid`
-- `nani-ga-dekiru.mid`
-- `kaeritai.mid`
-- `taisetsu-na-tomodachi-e.mid`
-- `glass-no-kutsu.mid`
+- `kyuseishu-ga-yattekita.mid`
 
 These files are loaded directly by the browser from GitHub Pages.
 
