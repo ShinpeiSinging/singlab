@@ -8,8 +8,8 @@ New-Item -ItemType Directory -Force -Path $dropDir | Out-Null
 
 $presets = @(
   @{
-    DropFile = "救世主がやってきた.mid"
-    Target = "kyuseishu-ga-yattekita.mid"
+    DropFile = "marry_you_latest_japanese_lyrics_reanchored.mid"
+    Target = "marry-you-latest-japanese-lyrics-reanchored.mid"
   }
 )
 

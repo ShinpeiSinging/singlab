@@ -4,7 +4,7 @@ Put MIDI files here when you want to update bundled preset songs.
 
 Use these names:
 
-- `救世主がやってきた.mid`
+- `marry_you_latest_japanese_lyrics_reanchored.mid`
 
 Then run:
 

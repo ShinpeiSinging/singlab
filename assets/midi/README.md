@@ -2,7 +2,7 @@
 
 Current bundled preset songs:
 
-- `kyuseishu-ga-yattekita.mid`
+- `marry-you-latest-japanese-lyrics-reanchored.mid`
 
 These files are loaded directly by the browser from GitHub Pages.
 

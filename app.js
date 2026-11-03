@@ -67,16 +67,16 @@
   loadDemo: document.getElementById("load-demo"),
 };
 
-const APP_VERSION = "2026.09.04.1";
+const APP_VERSION = "2026.11.03.1";
 const APP_JS_LOADED_AT = new Date();
 const MIC_ANALYSIS_FFT_SIZE = 4096;
 let pitchViewOffsetSemitones = 0;
 
 const defaultMidiSongs = {
-  kyuseishu_ga_yattekita: {
-    title: "救世主がやってきた",
-    fileName: "救世主がやってきた.mid",
-    url: "./assets/midi/kyuseishu-ga-yattekita.mid",
+  marry_you_latest_japanese_lyrics_reanchored: {
+    title: "I've Decided to Marry You（日本語歌詞）",
+    fileName: "marry_you_latest_japanese_lyrics_reanchored.mid",
+    url: "./assets/midi/marry-you-latest-japanese-lyrics-reanchored.mid",
   },
 };
 
