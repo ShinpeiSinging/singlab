@@ -67,7 +67,7 @@
   loadDemo: document.getElementById("load-demo"),
 };
 
-const APP_VERSION = "2026.11.03.1";
+const APP_VERSION = "2026.11.03.2";
 const APP_JS_LOADED_AT = new Date();
 const MIC_ANALYSIS_FFT_SIZE = 4096;
 let pitchViewOffsetSemitones = 0;
@@ -133,9 +133,12 @@ const demoPractice = [
 
 const MIDI_LIB_VERSION = "4.3.4";
 const MIDI_CORE_VERSION = "4.3.14";
-const MIDI_LIB_URL = `https://esm.unpkg.com/spessasynth_lib@${MIDI_LIB_VERSION}`;
+// spessasynth_lib 4.3.4 declares spessasynth_core as "latest". Pin the
+// transitive dependency at the CDN boundary so a future core release cannot
+// silently break the browser module graph again.
+const MIDI_LIB_URL = `https://esm.sh/spessasynth_lib@${MIDI_LIB_VERSION}?bundle&deps=spessasynth_core@${MIDI_CORE_VERSION}`;
 const MIDI_WORKLET_URL = `https://unpkg.com/spessasynth_lib@${MIDI_LIB_VERSION}/dist/spessasynth_processor.min.js`;
-const MIDI_CORE_URL = `https://esm.unpkg.com/spessasynth_core@${MIDI_CORE_VERSION}`;
+const MIDI_CORE_URL = `https://esm.sh/spessasynth_core@${MIDI_CORE_VERSION}?bundle`;
 const MIDI_SOUNDBANK_URL = "https://cdn.jsdelivr.net/gh/spessasus/SpessaSynth@master/soundfonts/GeneralUserGS.sf3";
 
 let midiRuntimePromise = null;
