@@ -1739,3 +1739,15 @@ body {
     min-height: 21px;
   }
 }
+
+/* Keep tempo separate from graph zoom and visible above the chart on phones. */
+.practice-speed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 2px 0 6px;
+  font-size: 0.85rem;
+}
+.practice-speed select { width: auto; min-width: 7rem; }
+.practice-speed small { opacity: 0.8; }
