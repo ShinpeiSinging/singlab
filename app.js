@@ -67,7 +67,7 @@
   loadDemo: document.getElementById("load-demo"),
 };
 
-const APP_VERSION = "2026.12.18.1";
+const APP_VERSION = "2026.12.19.1";
 const APP_JS_LOADED_AT = new Date();
 const MIC_ANALYSIS_FFT_SIZE = 4096;
 let pitchViewOffsetSemitones = 0;
@@ -1449,8 +1449,13 @@ function getAudioClockSeconds(playback) {
       const stamp = audioContext.getOutputTimestamp();
       const performanceTime = Number(stamp.performanceTime);
       const stampedContextTime = Number(stamp.contextTime);
-      if (Number.isFinite(performanceTime) && Number.isFinite(stampedContextTime)) {
-        contextTime = stampedContextTime + ((performance.now() - performanceTime) / 1000);
+      // WebKit can return a performanceTime in the future, even while
+      // currentTime advances. Reject implausible extrapolations.
+      const age = (performance.now() - performanceTime) / 1000;
+      const estimate = stampedContextTime + age;
+      if (performanceTime > 0 && age >= 0 && age < 0.5 &&
+          estimate >= contextTime - 0.5 && estimate <= contextTime + 0.05) {
+        contextTime = estimate;
       }
     } catch {}
   }
@@ -1687,6 +1692,8 @@ function startMidiPlaybackTimer() {
       midiState.playback.visualTailStartPosition = midiState.playback.duration;
       midiState.playback.visualTailSeconds = (20 / getGraphScale()) / 2 + 0.8;
       stopMidiPlayback({ keepVisualTail: true });
+      setText(els.midiTopStatus, "再生終了");
+      if (takeRecorderState.recording) stopTakeRecording([...micState.history]).catch(() => {});
     }
   }, 50);
 }
@@ -1702,29 +1709,106 @@ async function startPreparedMidiPlayback(playback, sessionId) {
   startMidiPlaybackTimer();
 }
 
-async function startPracticeSession() {
-  stopReviewTake({ redrawLive: false });
-  await startMic();
-  const hasPlayableMidi = (midiState.tracks || []).some((track) => track?.notes?.length);
-  if (!hasPlayableMidi) return;
+let practiceStartup = null;
+
+function startupStep(label) {
+  if (!practiceStartup) return;
+  practiceStartup.step = label;
+  setText(els.midiTopStatus, label);
+  setText(els.micStart, label);
+}
+
+async function waitForAudioStep(promise, label, ms = 15000, signal = practiceStartup?.signal) {
+  startupStep(label);
+  let timer;
+  let onAbort;
   try {
-    resetMicTrackingState({ clearHistory: true });
+    return await Promise.race([promise, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(label + "でタイムアウト")), ms);
+      onAbort = () => reject(new DOMException("停止", "AbortError"));
+      if (signal?.aborted) onAbort();
+      else signal?.addEventListener("abort", onAbort, { once: true });
+    })]);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", onAbort);
+  }
+}
+
+function practiceAudioContext() {
+  const playback = midiState.playback;
+  if (!playback.audioContext || playback.audioContext.state === "closed") {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    playback.audioContext = new Context();
+    playback.synth = playback.sequencer = playback.runtime = playback.masterGain = null;
+  }
+  return playback.audioContext;
+}
+
+async function startPracticeSession() {
+  if (practiceStartup || midiState.playback.playing && !reviewState.active) return;
+  const attempt = new AbortController();
+  practiceStartup = attempt;
+  els.micStart.disabled = true;
+  try {
+    stopReviewTake({ redrawLive: false });
+    startupStep("音声起動中");
+    // Unlock audio in the tap handler, before permission prompts or imports.
+    const ctx = practiceAudioContext();
+    ctx.resume().catch(() => {}); // Retry after microphone permission if interrupted.
+    await startMic(ctx, attempt.signal);
+    await waitForAudioStep(ctx.state === "running" ? Promise.resolve() : ctx.resume(), "音声再開中", 5000);
+    if (!midiState.tracks?.some(track => track.notes?.length)) {
+      setText(els.midiTopStatus, "マイクのみ");
+      return;
+    }
+    const play = await playMidiTrack(midiState.playback.positionSeconds || 0, { deferStart: true });
+    if (attempt.signal.aborted || !play) return;
+    resetMicTrackingState({ clearHistory: true, resetClock: true });
     startTakeRecording(midiState.playback.positionSeconds || 0);
-    await playMidiTrack(midiState.playback.positionSeconds || 0);
-    takeRecorderState.startedSongSeconds = midiState.playback.positionSeconds || takeRecorderState.startedSongSeconds;
+    await waitForAudioStep(play(), "再生開始中", 5000);
+    setText(els.midiTopStatus, takeRecorderState.recording ? "再生・採点中" : "採点中（録音なし）");
     refreshMidiCharts();
   } catch (error) {
-    await stopTakeRecording([]);
-    stopMic().catch(() => {});
-    throw error;
+    if (attempt.signal.aborted) return;
+    attempt.abort();
+    const message = (attempt.step || "起動") + " / " + (error.message || error.name);
+    stopMidiPlayback();
+    const recording = stopTakeRecording([]);
+    await stopMic();
+    const p = midiState.playback;
+    if (p.audioContext && (!p.runtime || p.audioContext.state !== "running")) {
+      p.audioContext.close().catch(() => {});
+      p.audioContext = null;
+      p.synth = p.sequencer = p.runtime = p.masterGain = null;
+    }
+    setText(els.midiTopStatus, message);
+    logMidi(message);
+    await recording;
+    throw new Error(message);
+  } finally {
+    if (practiceStartup === attempt) {
+      practiceStartup = null;
+      els.micStart.disabled = false;
+      setText(els.micStart, "再生・採点開始");
+    }
   }
 }
 
 async function stopPracticeSession() {
+  practiceStartup?.abort();
+  const playback = midiState.playback;
+  if (playback.audioContext && !playback.runtime) {
+    playback.audioContext.close().catch(() => {});
+    playback.audioContext = null;
+  }
   const historySnapshot = micState.history.map((item) => ({ ...item }));
-  await stopTakeRecording(historySnapshot);
   stopMidiPlayback();
+  const recording = stopTakeRecording(historySnapshot);
   await stopMic();
+  if (playback.audioContext?.state === "running") playback.audioContext.suspend().catch(() => {});
+  setText(els.midiTopStatus, "停止中");
+  await recording;
 }
 
 function getMidiVoiceProfile(note) {
@@ -1906,12 +1990,13 @@ async function playMidiTrack(startSeconds = 0, options = {}) {
     return;
   }
   stopMidiPlayback();
+  const sessionId = midiState.playback.sessionId;
   const playback = await ensureMidiRuntime();
-  const sessionId = playback.sessionId + 1;
-  playback.sessionId = sessionId;
+  if (sessionId !== playback.sessionId) return;
   const { BasicMIDI } = playback.runtime;
   const midiSequence = BasicMIDI.fromArrayBuffer(createPlaybackMidiBufferWithPracticePartVolume(midiState.midiBuffer));
-  await Promise.resolve(playback.sequencer.loadNewSongList([midiSequence]));
+  await waitForAudioStep(Promise.resolve(playback.sequencer.loadNewSongList([midiSequence])), "曲の準備中");
+  if (sessionId !== playback.sessionId) return;
   playback.duration = Math.max(0.1, ...(tracks || []).map((track) => track.duration || 0));
   playback.positionSeconds = clamp(startSeconds, 0, playback.duration);
   playback.seekStartSeconds = playback.positionSeconds;
@@ -2481,17 +2566,21 @@ function resetMidiPlaybackState() {
 async function ensureMidiRuntime() {
   const playback = midiState.playback;
   if (playback.audioContext && playback.synth && playback.sequencer && playback.runtime) {
+    if (playback.audioContext.state !== "running") {
+      await waitForAudioStep(playback.audioContext.resume(), "音声再開中", 5000);
+    }
     return playback;
   }
   if (!midiState.midiBuffer) {
     throw new Error("MIDIファイルを先に読み込んでください");
   }
-  const { WorkletSynthesizer, Sequencer, BasicMIDI, BasicSoundBank } = await loadMidiRuntime();
-  const audioContext = new AudioContext({ sampleRate: 44100 });
-  await audioContext.resume();
-  await audioContext.audioWorklet.addModule(MIDI_WORKLET_URL);
+  const audioContext = practiceAudioContext();
+  await waitForAudioStep(audioContext.resume(), "音声再開中", 5000);
+  const { WorkletSynthesizer, Sequencer, BasicMIDI, BasicSoundBank } =
+    await waitForAudioStep(loadMidiRuntime(), "再生エンジン読込中", 25000);
+  await waitForAudioStep(audioContext.audioWorklet.addModule(MIDI_WORKLET_URL), "音声処理読込中");
   const synth = new WorkletSynthesizer(audioContext);
-  await synth.isReady;
+  await waitForAudioStep(synth.isReady, "音声処理起動中");
   const masterGain = audioContext.createGain();
   const initialVolume = updateMidiVolumeUi();
   masterGain.gain.value = Math.max(0.001, initialVolume);
@@ -2499,16 +2588,25 @@ async function ensureMidiRuntime() {
   masterGain.connect(audioContext.destination);
   let soundBank = null;
   try {
-    await BasicSoundBank.isSF3DecoderReady;
-    const response = await fetch(MIDI_SOUNDBANK_URL, { mode: "cors" });
-    if (!response.ok) throw new Error(`soundbank HTTP ${response.status}`);
-    soundBank = await response.arrayBuffer();
+    await waitForAudioStep(BasicSoundBank.isSF3DecoderReady, "音源準備中");
+    const request = new AbortController();
+    try {
+      soundBank = await waitForAudioStep(fetch(MIDI_SOUNDBANK_URL, {
+        mode: "cors", signal: request.signal,
+      }).then(response => {
+        if (!response.ok) throw new Error(`soundbank HTTP ${response.status}`);
+        return response.arrayBuffer();
+      }), "音源読込中", 20000);
+    } finally {
+      request.abort();
+    }
     logMidi("GM音源を読み込みました");
   } catch (error) {
+    if (error.name === "AbortError") throw error;
     logMidi(`GM音源の読み込み失敗: ${error.message} / 代替音源を使用します`);
     soundBank = BasicSoundBank.getSampleSoundBankFile();
   }
-  await synth.soundBankManager.addSoundBank(soundBank, "main");
+  await waitForAudioStep(synth.soundBankManager.addSoundBank(soundBank, "main"), "音源展開中", 20000);
   const sequencer = new Sequencer(synth, {
     // Keep the MIDI timeline intact. The default skips leading silence, which
     // makes audio start earlier than guide bars for files with an intro gap.
@@ -2706,21 +2804,30 @@ async function startSyncedPractice() {
   }, delaySeconds * 1000);
 }
 
-async function startMic() {
-  if (micState.audioContext) return;
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: {
-      echoCancellation: false,
-      noiseSuppression: false,
-      autoGainControl: false,
-    },
+async function startMic(audioContext = practiceAudioContext(), signal) {
+  if (micState.audioContext && micState.stream?.active) return;
+  if (micState.audioContext) await stopMic();
+  startupStep("マイク接続中");
+  const capture = navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
   });
-  const audioContext = new AudioContext();
+  let stream;
+  try {
+    stream = await waitForAudioStep(capture, "マイク接続中", 30000, signal);
+  } catch (error) {
+    // A permission prompt can resolve after Stop or timeout.
+    capture.then(late => late.getTracks().forEach(track => track.stop()), () => {});
+    throw error;
+  }
+  if (signal?.aborted) {
+    stream.getTracks().forEach(track => track.stop());
+    throw new DOMException("停止", "AbortError");
+  }
+  micState.stream = stream;
   const analyser = audioContext.createAnalyser();
   analyser.fftSize = MIC_ANALYSIS_FFT_SIZE;
   const source = audioContext.createMediaStreamSource(stream);
   source.connect(analyser);
-  micState.stream = stream;
   micState.audioContext = audioContext;
   micState.analyser = analyser;
   micState.source = source;
@@ -2821,7 +2928,7 @@ async function stopMic() {
   if (micState.source) micState.source.disconnect();
   if (micState.analyser) micState.analyser.disconnect();
   if (micState.stream) micState.stream.getTracks().forEach((track) => track.stop());
-  if (micState.audioContext) await micState.audioContext.close();
+  // The synth shares this context. Disconnect the mic without closing playback.
   micState.stream = null;
   micState.audioContext = null;
   micState.analyser = null;
@@ -2850,6 +2957,7 @@ async function stopMic() {
 
 async function loadMidiFile(file, practiceTracks = null) {
   if (!file) return;
+  if (practiceStartup || micState.stream) await stopPracticeSession();
   stopMidiPlayback({ resetPosition: true, resetDuration: true });
   resetMidiDebugLog();
   logMidi(`ファイル選択: ${file.name} (${file.size} bytes)`);
@@ -3107,11 +3215,10 @@ function stopReviewTake({ redrawLive = true } = {}) {
 }
 
 function startTakeRecording(startedSongSeconds = getMidiPlaybackPositionSeconds()) {
-  stopReviewTake({ redrawLive: false });
   takeRecorderState.chunks = [];
   takeRecorderState.startedSongSeconds = Math.max(0, Number(startedSongSeconds) || 0);
   takeRecorderState.playbackSpeed = getPlaybackSpeed();
-  takeRecorderState.mimeType = getRecordingMimeType();
+  takeRecorderState.mimeType = "";
   if (!micState.stream || typeof MediaRecorder === "undefined") {
     takeRecorderState.recorder = null;
     takeRecorderState.recording = false;
@@ -3119,6 +3226,7 @@ function startTakeRecording(startedSongSeconds = getMidiPlaybackPositionSeconds(
     return;
   }
   try {
+    takeRecorderState.mimeType = getRecordingMimeType();
     const options = takeRecorderState.mimeType ? { mimeType: takeRecorderState.mimeType } : undefined;
     const recorder = new MediaRecorder(micState.stream, options);
     recorder.addEventListener("dataavailable", (event) => {
@@ -3204,6 +3312,7 @@ async function playLatestTakeReview() {
     return;
   }
   stopMidiPlayback();
+  midiState.playback.audioContext?.resume().catch(() => {});
   await stopMic().catch(() => {});
   const audio = new Audio(latestTake.audioUrl);
   const reviewAudioSkipSeconds = await estimateTakeReviewAudioSkipSeconds(latestTake);
