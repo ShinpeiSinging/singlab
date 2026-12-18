@@ -2794,7 +2794,9 @@ async function startMic(audioContext = practiceAudioContext(), signal) {
     const now = nowAbsolute - micState.captureClock;
     const guideClock = midiState.playback.playing ? getMidiPlaybackPositionSeconds() : now;
     const analysisLatencySeconds = (analyser.fftSize / audioContext.sampleRate) * 0.5;
-    const historyTime = Math.max(0, guideClock - analysisLatencySeconds - (micState.inputLatencySeconds || 0));
+    const captureDelay = analysisLatencySeconds + (micState.inputLatencySeconds || 0);
+    const songRate = midiState.playback.playing ? midiState.playback.playbackSpeed : 1;
+    const historyTime = Math.max(0, guideClock - captureDelay * songRate);
     const thresholds = getVoiceThresholdPreset();
     const strongEnough = Number.isFinite(frequency) && confidence >= thresholds.confidence && rms >= thresholds.rms;
     if (strongEnough) {
