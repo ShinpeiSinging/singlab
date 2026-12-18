@@ -67,12 +67,21 @@
   loadDemo: document.getElementById("load-demo"),
 };
 
-const APP_VERSION = "2026.11.03.2";
+const APP_VERSION = "2026.12.18.1";
 const APP_JS_LOADED_AT = new Date();
 const MIC_ANALYSIS_FFT_SIZE = 4096;
 let pitchViewOffsetSemitones = 0;
 
 const defaultMidiSongs = {
+  tomo: {
+    title: "友（主旋律・ハモリ）",
+    fileName: "tomo.mid",
+    url: "./assets/midi/tomo.mid",
+    practiceTracks: [
+      { index: 1, name: "主旋律（Melody）" },
+      { index: 2, name: "ハモリ（Harmony）" },
+    ],
+  },
   marry_you_latest_japanese_lyrics_reanchored: {
     title: "I've Decided to Marry You（日本語歌詞）",
     fileName: "marry_you_latest_japanese_lyrics_reanchored.mid",
@@ -2839,7 +2848,7 @@ async function stopMic() {
   renderMidiComparison();
 }
 
-async function loadMidiFile(file) {
+async function loadMidiFile(file, practiceTracks = null) {
   if (!file) return;
   stopMidiPlayback({ resetPosition: true, resetDuration: true });
   resetMidiDebugLog();
@@ -2853,16 +2862,25 @@ async function loadMidiFile(file) {
     const parsed = parseMidiFile(arrayBuffer);
     inspectBasicMidiForGuideSource(arrayBuffer).catch((error) => logMidi(`BasicMIDI検査失敗: ${error.message}`));
     let guideTracks = parsed.tracks;
-    try {
-      const extracted = await extractBasicMidiGuideTracks(arrayBuffer, parsed.tracks);
-      if (isPlausibleGuideReplacement(extracted.tracks, parsed.tracks)) {
-        guideTracks = extracted.tracks;
-        logMidi(`描画ソース: BasicMIDI (${guideTracks.length}トラック)`);
-      } else {
-        logMidi("描画ソース: 自前パーサー (BasicMIDI抽出は不採用)");
+    if (practiceTracks) {
+      // Preserve SMF indices for per-track muting. Playback still uses the entire MIDI.
+      guideTracks = practiceTracks.map(({ index, name }) => {
+        const track = parsed.tracks.find((item) => item.index === index);
+        if (!track?.notes.length) throw new Error(`練習パートが見つかりません: ${name}`);
+        return { ...track, name };
+      });
+    } else {
+      try {
+        const extracted = await extractBasicMidiGuideTracks(arrayBuffer, parsed.tracks);
+        if (isPlausibleGuideReplacement(extracted.tracks, parsed.tracks)) {
+          guideTracks = extracted.tracks;
+          logMidi(`描画ソース: BasicMIDI (${guideTracks.length}トラック)`);
+        } else {
+          logMidi("描画ソース: 自前パーサー (BasicMIDI抽出は不採用)");
+        }
+      } catch (error) {
+        logMidi(`描画ソース: 自前パーサー (BasicMIDI抽出失敗: ${error.message})`);
       }
-    } catch (error) {
-      logMidi(`描画ソース: 自前パーサー (BasicMIDI抽出失敗: ${error.message})`);
     }
     midiState.file = file;
     midiState.parsed = parsed;
@@ -2916,8 +2934,8 @@ async function loadDefaultMidiSong(songId) {
     }
     const blob = await response.blob();
     const file = new File([blob], song.fileName, { type: "audio/midi" });
-    await loadMidiFile(file);
-    setText(els.midiTopSelected, `デフォルト曲: ${song.title}`);
+    await loadMidiFile(file, song.practiceTracks);
+    if (!song.practiceTracks) setText(els.midiTopSelected, `デフォルト曲: ${song.title}`);
   } catch (error) {
     setText(els.midiExcludeStatus, error.message);
     setText(els.midiTopStatus, "読込失敗");
@@ -3495,4 +3513,8 @@ els.syncReset?.addEventListener("click", () => {
 });
 
 init();
-
+const presetId = new URLSearchParams(window.location.search).get("song");
+if (els.defaultMidi && Object.prototype.hasOwnProperty.call(defaultMidiSongs, presetId)) {
+  els.defaultMidi.value = presetId;
+  els.defaultMidi.dispatchEvent(new Event("change"));
+}
