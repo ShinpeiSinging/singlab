@@ -18,6 +18,7 @@ Replace `<github-owner>` with the GitHub account or organization that owns the r
 
 - Load a MIDI file in the browser.
 - Play all MIDI tracks with a browser-based synth.
+- Choose **再生速度** (0.50×–1.50×) above the pitch graph before starting. Stop the take before changing speed. The tempo changes without shifting the pitch, and take review uses the original recording tempo.
 - Select one MIDI track as the vocal/reference line.
 - Analyze microphone pitch locally with Web Audio API.
 - Compare the detected vocal pitch against the selected MIDI reference.
