@@ -14,8 +14,6 @@
   pitchModel: document.getElementById("pitch-model"),
   graphScale: document.getElementById("graph-scale"),
   playbackSpeed: document.getElementById("playback-speed"),
-  playbackSpeedNumber: document.getElementById("playback-speed-number"),
-  playbackSpeedLabel: document.getElementById("playback-speed-label"),
   metronomeMode: document.getElementById("metronome-mode"),
   voiceThreshold: document.getElementById("voice-threshold"),
   guideOffset: document.getElementById("guide-offset"),
@@ -67,7 +65,7 @@
   loadDemo: document.getElementById("load-demo"),
 };
 
-const APP_VERSION = "2026.12.19.1";
+const APP_VERSION = "2026.12.19.2";
 const APP_JS_LOADED_AT = new Date();
 const MIC_ANALYSIS_FFT_SIZE = 4096;
 let pitchViewOffsetSemitones = 0;
@@ -1324,6 +1322,7 @@ function stopMidiPlayback({ resetPosition = false, resetDuration = false, keepVi
   if (resetPosition) playback.positionSeconds = 0;
   if (resetDuration) playback.duration = 0;
   playback.notes = [];
+  updatePlaybackSpeedAvailability();
   if (els.midiPlay) els.midiPlay.textContent = "再生";
   updateMidiPlaybackUi(playback.positionSeconds || 0);
 }
@@ -1348,13 +1347,6 @@ function getPlaybackSpeed() {
   return clamp(Number(els.playbackSpeed?.value || 100) / 100, 0.5, 1.5);
 }
 
-function updatePlaybackSpeedUi(value = els.playbackSpeed?.value ?? 100) {
-  const percent = clamp(Number(value) || 100, 50, 150);
-  if (els.playbackSpeed) els.playbackSpeed.value = String(percent);
-  if (els.playbackSpeedNumber) els.playbackSpeedNumber.value = String(percent);
-  if (els.playbackSpeedLabel) els.playbackSpeedLabel.textContent = `速度 ${percent.toFixed(0)}%`;
-  return percent / 100;
-}
 
 function setupGuideOffsetOptions() {
   if (!els.guideOffset) return;
@@ -1378,60 +1370,17 @@ function setupGuideOffsetOptions() {
   }
 }
 
-function handlePlaybackSpeedChange(value) {
-  const playback = midiState.playback;
-  const currentPosition = getMidiPlaybackPositionSeconds();
-  updatePlaybackSpeedUi(value);
-  const speed = applyMidiPlaybackSpeed(playback);
-  if (playback.playing && playback.audioContext) {
-    playback.positionSeconds = currentPosition;
-    playback.seekStartSeconds = currentPosition;
-    playback.startTime = playback.audioContext.currentTime;
-    resetPlaybackMetronome(playback);
-    if (playback.sequencer) {
-      try {
-        playback.sequencer.currentTime = currentPosition;
-        playback.sequencer.play();
-      } catch {}
-    }
+function updatePlaybackSpeedAvailability() {
+  if (els.playbackSpeed) {
+    els.playbackSpeed.disabled = Boolean(practiceStartup || midiState.playback.playing ||
+      takeRecorderState.recording || reviewState.active);
   }
-  logMidi(`再生速度: ${Math.round(speed * 100)}%`);
-  updateMidiPlaybackUi(currentPosition);
-  refreshMidiCharts();
 }
 
-function applyMidiPlaybackSpeed(playback = midiState.playback) {
-  const speed = updatePlaybackSpeedUi();
+function applyMidiPlaybackSpeed(playback, speed) {
+  // Change the MIDI event tempo, not the pitch of the synthesized notes.
+  playback.sequencer.playbackRate = speed;
   playback.playbackSpeed = speed;
-  const sequencer = playback.sequencer;
-  if (!sequencer) return speed;
-
-  const candidates = ["playbackRate", "playbackSpeed", "speed", "tempoMultiplier"];
-  let applied = false;
-  candidates.forEach((property) => {
-    if (property in sequencer) {
-      try {
-        sequencer[property] = speed;
-        applied = true;
-      } catch {}
-    }
-  });
-  if (typeof sequencer.setPlaybackRate === "function") {
-    try {
-      sequencer.setPlaybackRate(speed);
-      applied = true;
-    } catch {}
-  }
-  if (typeof sequencer.setTempoMultiplier === "function") {
-    try {
-      sequencer.setTempoMultiplier(speed);
-      applied = true;
-    } catch {}
-  }
-  if (!applied && speed !== 1) {
-    logMidi("再生速度: シンセ側の速度変更APIが見つからないため、表示時計のみ速度反映");
-  }
-  return speed;
 }
 
 function refreshMidiCharts() {
@@ -1488,7 +1437,7 @@ function getMidiPlaybackPositionSeconds() {
     }
     if (playback.audioContext && Number.isFinite(playback.startTime)) {
       const elapsed = playback.audioContext.currentTime - playback.startTime;
-      playback.positionSeconds = clamp((playback.seekStartSeconds || 0) + elapsed, 0, duration);
+      playback.positionSeconds = clamp((playback.seekStartSeconds || 0) + elapsed * playback.playbackSpeed, 0, duration);
       return playback.positionSeconds;
     }
   }
@@ -1510,9 +1459,7 @@ function getMidiDisplayClockSeconds() {
 
 function getGuideClockSeconds() {
   if (reviewState.active && reviewState.audio && latestTake) {
-    const started = Number(latestTake.startedSongSeconds) || 0;
-    const speed = Number(latestTake.playbackSpeed) || 1;
-    return started + (reviewState.audio.currentTime || 0) * speed;
+    return getLatestTakeClockSeconds();
   }
   if (midiState.playback.playing || Number.isFinite(midiState.playback.visualTailStartPerf) || midiState.playback.duration > 0) {
     return getMidiDisplayClockSeconds();
@@ -1645,7 +1592,7 @@ async function playCountIn(playback) {
   }
   const audioContext = playback.audioContext;
   const destination = playback.masterGain || audioContext.destination;
-  const tempo = getCountInTempo();
+  const tempo = getCountInTempo() * playback.playbackSpeed;
   const beatSeconds = 60 / tempo;
   const patternBeats = [0, 2, 4, 5, 6];
   const startDelay = 0.18;
@@ -1702,7 +1649,7 @@ async function startPreparedMidiPlayback(playback, sessionId) {
   if (playback.sessionId !== sessionId) return;
   playback.playing = true;
   playback.startTime = playback.audioContext.currentTime;
-  applyMidiPlaybackSpeed(playback);
+  updatePlaybackSpeedAvailability();
   await Promise.resolve(playback.sequencer.play());
   if (els.midiPlay) els.midiPlay.textContent = "再生中";
   updateMidiPlaybackUi(playback.positionSeconds);
@@ -1749,6 +1696,7 @@ async function startPracticeSession() {
   if (practiceStartup || midiState.playback.playing && !reviewState.active) return;
   const attempt = new AbortController();
   practiceStartup = attempt;
+  updatePlaybackSpeedAvailability();
   els.micStart.disabled = true;
   try {
     stopReviewTake({ redrawLive: false });
@@ -1789,6 +1737,7 @@ async function startPracticeSession() {
   } finally {
     if (practiceStartup === attempt) {
       practiceStartup = null;
+      updatePlaybackSpeedAvailability();
       els.micStart.disabled = false;
       setText(els.micStart, "再生・採点開始");
     }
@@ -1983,7 +1932,7 @@ function createPlaybackMidiBufferWithPracticePartVolume(arrayBuffer) {
 }
 
 async function playMidiTrack(startSeconds = 0, options = {}) {
-  const { skipCountIn = false, deferStart = false } = options;
+  const { skipCountIn = false, deferStart = false, speed = getPlaybackSpeed() } = options;
   const tracks = (midiState.tracks || []).filter((track) => track.notes?.length);
   if (!tracks.length) {
     alert("MIDIトラックを選んでください。");
@@ -2005,7 +1954,7 @@ async function playMidiTrack(startSeconds = 0, options = {}) {
   playback.visualTailSeconds = 0;
   playback.sequencer.currentTime = playback.positionSeconds;
   resetPlaybackMetronome(playback);
-  applyMidiPlaybackSpeed(playback);
+  applyMidiPlaybackSpeed(playback, speed);
   if (!skipCountIn) await playCountIn(playback);
   if (playback.sessionId !== sessionId) return;
   if (deferStart) {
@@ -2845,7 +2794,9 @@ async function startMic(audioContext = practiceAudioContext(), signal) {
     const now = nowAbsolute - micState.captureClock;
     const guideClock = midiState.playback.playing ? getMidiPlaybackPositionSeconds() : now;
     const analysisLatencySeconds = (analyser.fftSize / audioContext.sampleRate) * 0.5;
-    const historyTime = Math.max(0, guideClock - analysisLatencySeconds - (micState.inputLatencySeconds || 0));
+    const captureDelay = analysisLatencySeconds + (micState.inputLatencySeconds || 0);
+    const songRate = midiState.playback.playing ? midiState.playback.playbackSpeed : 1;
+    const historyTime = Math.max(0, guideClock - captureDelay * songRate);
     const thresholds = getVoiceThresholdPreset();
     const strongEnough = Number.isFinite(frequency) && confidence >= thresholds.confidence && rms >= thresholds.rms;
     if (strongEnough) {
@@ -3054,6 +3005,7 @@ async function loadDefaultMidiSong(songId) {
 }
 
 function updateReviewTakeUi() {
+  updatePlaybackSpeedAvailability();
   if (!els.reviewTake) return;
   const hasTake = Boolean(latestTake?.audioUrl && latestTake?.history?.length);
   els.reviewTake.disabled = takeRecorderState.recording || !hasTake;
@@ -3217,7 +3169,7 @@ function stopReviewTake({ redrawLive = true } = {}) {
 function startTakeRecording(startedSongSeconds = getMidiPlaybackPositionSeconds()) {
   takeRecorderState.chunks = [];
   takeRecorderState.startedSongSeconds = Math.max(0, Number(startedSongSeconds) || 0);
-  takeRecorderState.playbackSpeed = getPlaybackSpeed();
+  takeRecorderState.playbackSpeed = midiState.playback.playbackSpeed;
   takeRecorderState.mimeType = "";
   if (!micState.stream || typeof MediaRecorder === "undefined") {
     takeRecorderState.recorder = null;
@@ -3345,6 +3297,7 @@ async function playLatestTakeReview() {
         startMidi = await playMidiTrack(getLatestTakeClockSeconds(), {
           skipCountIn: true,
           deferStart: true,
+          speed: Number(latestTake.playbackSpeed) || 1,
         });
         if (midiState.playback.audioContext && midiState.playback.masterGain) {
           midiState.playback.masterGain.gain.setTargetAtTime(0.25, midiState.playback.audioContext.currentTime, 0.02);
@@ -3522,8 +3475,6 @@ els.metronomeToggle?.addEventListener("click", toggleMetronome);
 els.saveTake?.addEventListener("click", saveTake);
 els.reviewTake?.addEventListener("click", playLatestTakeReview);
 els.graphScale?.addEventListener("change", refreshMidiCharts);
-els.playbackSpeed?.addEventListener("input", () => handlePlaybackSpeedChange(els.playbackSpeed.value));
-els.playbackSpeedNumber?.addEventListener("change", () => handlePlaybackSpeedChange(els.playbackSpeedNumber.value));
 els.metronomeMode?.addEventListener("change", () => {
   resetPlaybackMetronome();
   const grid = getMetronomeGrid();
