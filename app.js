@@ -80,6 +80,24 @@ const defaultMidiSongs = {
       { index: 2, name: "ハモリ（Harmony）" },
     ],
   },
+  a_curious_bond: {
+    title: "不思議な絆（男女二重唱）",
+    fileName: "a-curious-bond-duet.mid",
+    url: "./assets/midi/a-curious-bond-duet.mid",
+    practiceTracks: [
+      { index: 1, name: "女声" },
+      { index: 2, name: "男声" },
+    ],
+  },
+  something_more: {
+    title: "Something More（男女二重唱）",
+    fileName: "something-more-duet.mid",
+    url: "./assets/midi/something-more-duet.mid",
+    practiceTracks: [
+      { index: 1, name: "女声" },
+      { index: 2, name: "男声" },
+    ],
+  },
   marry_you_latest_japanese_lyrics_reanchored: {
     title: "I've Decided to Marry You（日本語歌詞）",
     fileName: "marry_you_latest_japanese_lyrics_reanchored.mid",
