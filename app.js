@@ -65,7 +65,7 @@
   loadDemo: document.getElementById("load-demo"),
 };
 
-const APP_VERSION = "2026.12.26.1";
+const APP_VERSION = "2026.12.26.2";
 const APP_JS_LOADED_AT = new Date();
 const MIC_ANALYSIS_FFT_SIZE = 4096;
 let pitchViewOffsetSemitones = 0;
@@ -99,9 +99,13 @@ const defaultMidiSongs = {
     ],
   },
   glass_no_kutsu: {
-    title: "ガラスの靴",
-    fileName: "ガラスの靴.mid",
-    url: "./assets/midi/glass-no-kutsu.mid",
+    title: "ガラスの靴（2016年版・オケ付き）",
+    fileName: "ガラスの靴（2016年版・オケ付き）.mid",
+    url: "./assets/midi/glass-no-kutsu-2016-full.mid",
+    practiceTracks: [
+      { index: 1, name: "Cast 1" },
+      { index: 2, name: "Cast 2" },
+    ],
   },
   marry_you_latest_japanese_lyrics_reanchored: {
     title: "I've Decided to Marry You（日本語歌詞）",
